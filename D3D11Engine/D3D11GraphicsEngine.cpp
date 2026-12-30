@@ -4609,6 +4609,24 @@ XRESULT D3D11GraphicsEngine::OnStartWorldRendering() {
         });
     }
 
+    graph.AddPass( RG_PASS_NAME("Draw QuadMarks"), [&]( RGBuilder& builder, RenderPass& pass ) {
+        builder.Read( backBufferHandle );
+        builder.Write( backBufferHandle );
+
+        pass.m_executeCallback = [this, backBufferHandle]( const RenderGraph& graph ) {
+            auto backBuffer = graph.GetPhysicalTexture( backBufferHandle );
+            GetContext()->PSSetShaderResources( 0, 4, s_nullSRVs ); // depth may still be bound as SRV
+            GetContext()->OMSetRenderTargets( 1, backBuffer->GetRenderTargetView().GetAddressOf(),
+                DepthStencilBuffer->GetDepthStencilView().Get() );
+
+            zCCamera::GetCamera()->Activate();
+            // Camera->Activate breaks the viewport
+            SetViewport( ViewportInfo( 0, 0, GetResolution() ) );
+
+            DrawQuadMarks();
+        };
+    } );
+
     graph.AddPass( RG_PASS_NAME("Draw ParticlesSimple"), [&]( RGBuilder& builder, RenderPass& pass ) {
         auto size = GetResolution();
 
@@ -5390,18 +5408,6 @@ void D3D11GraphicsEngine::CollectTransparencyQueue() {
             XMStoreFloat( &distanceSq, XMVector3LengthSq( decal->GetPositionWorldXM() - camPos ) );
             queue.AddDecal( distanceSq, decal );
         }
-
-        // Quad marks (blood, spell ground marks)
-        const float vfxRadiusSq = renderSettings.VisualFXDrawRadius * renderSettings.VisualFXDrawRadius;
-        for ( auto const& it : Engine::GAPI->GetQuadMarks() ) {
-            if ( !it.first->GetConnectedVob() ) continue;
-
-            float distanceSq;
-            XMStoreFloat( &distanceSq, XMVector3LengthSq( camPos - XMLoadFloat3( &it.second.Position ) ) );
-            if ( distanceSq > vfxRadiusSq ) continue;
-
-            queue.AddQuadMark( distanceSq, it.first, &it.second );
-        }
     }
 
 #if (defined BUILD_GOTHIC_2_6_fix || defined BUILD_GOTHIC_1_08k)
@@ -5459,9 +5465,6 @@ void D3D11GraphicsEngine::DrawTransparencyQueue() {
                 break;
             case ETransparentKind::Decal:
                 DrawDecalRun( items );
-                break;
-            case ETransparentKind::QuadMark:
-                DrawQuadMarkRun( items );
                 break;
             case ETransparentKind::PolyStrip:
                 DrawPolyStripRun( items );
@@ -9556,15 +9559,38 @@ void D3D11GraphicsEngine::UnbindClusteredLightingFromPixelShader() {
     GetContext()->PSSetShaderResources( 14, 2, s_nullSRVs ); // dynamic + static-only shadow cubes
 }
 
+void D3D11GraphicsEngine::DrawQuadMarks() {
+    auto& renderSettings = Engine::GAPI->GetRendererState().RendererSettings;
+    if ( !renderSettings.DrawParticleEffects ) return;
+
+    // A queue of its own: the shared one already holds items for the transparency pass
+    static TransparencyQueue marks;
+    marks.BeginFrame();
+
+    const XMVECTOR camPos = Engine::GAPI->GetCameraPositionXM();
+    const float vfxRadiusSq = renderSettings.VisualFXDrawRadius * renderSettings.VisualFXDrawRadius;
+    for ( auto const& it : Engine::GAPI->GetQuadMarks() ) {
+        if ( !it.first->GetConnectedVob() ) continue;
+
+        float distanceSq;
+        XMStoreFloat( &distanceSq, XMVector3LengthSq( camPos - XMLoadFloat3( &it.second.Position ) ) );
+        if ( distanceSq > vfxRadiusSq ) continue;
+
+        marks.AddQuadMark( distanceSq, it.first, &it.second );
+    }
+
+    marks.Sort( false );
+    DrawQuadMarkRun( marks, marks.GetItems() );
+    BindTransparencyFog( ETransparencyFog::Off );
+}
+
 /** One run of quad marks (blood, spell ground marks). Replaces the old DrawQuadMarks/DrawMQuadMarks
     split - MUL/MUL2 are no longer deferred to a later pass, every blend mode is handled per item. */
-void D3D11GraphicsEngine::DrawQuadMarkRun( std::span<const TransparentItem> items ) {
+void D3D11GraphicsEngine::DrawQuadMarkRun( const TransparencyQueue& queue, std::span<const TransparentItem> items ) {
     if ( items.empty() ) return;
 
     auto _ = RecordGraphicsEvent( GE_NAME( "DrawQuadMarkRun" ) );
     TracyD3D11ZoneCGX( "DrawQuadMarkRun" );
-
-    const TransparencyQueue& queue = Engine::GAPI->GetTransparencyQueue();
 
     SetActiveVertexShader( VShaderID::VS_Ex );
     SetDefaultStates();

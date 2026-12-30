@@ -434,6 +434,10 @@ public:
     /** Called when the game is done loading the world */
     void OnWorldLoaded();
 
+    /** Sets the sky and the fog of the "Atmospheric Edition" look for the loaded world */
+    void ApplyAtmosphericEditionLook( GothicRendererSettings& s );
+    bool m_AtmosphericEditionLookActive = false; // the loaded world carries that look's fog
+
     /** Sets the per mod & per world renderersettings which can be persisted */
     void LoadRendererWorldSettings( GothicRendererSettings& s );
     /** (Re-)bakes the static point lights' far field over every registered VOB. See StaticLightFarField.h. */

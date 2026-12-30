@@ -867,6 +867,7 @@ struct GothicRendererSettings {
         HDRToneMap = E_HDRToneMap::ToneMap_Simple;
         ReplaceSunDirection = false;
         AtmosphericScattering = true; // Use original sky
+        AtmosphericEdition = false;
         ShowSkeletalVertexNormals = false;
         EnableDynamicLighting = true;
 
@@ -1399,6 +1400,7 @@ struct GothicRendererSettings {
     bool FastShadows;
     bool ReplaceSunDirection;
     bool AtmosphericScattering;
+    bool AtmosphericEdition; // per-world sky and fog of Crygreg's "Atmospheric Edition", applied on world load
     bool ShowSkeletalVertexNormals;
     bool EnableDynamicLighting;
     bool WireframeWorld;

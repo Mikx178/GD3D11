@@ -1745,10 +1745,19 @@ void GothicAPI::OnWorldLoaded() {
         RendererState.RendererSettings.SetupNewWorldSpecificValues();
     }
 
+    m_AtmosphericEditionLookActive = RendererState.RendererSettings.AtmosphericEdition;
+    if ( m_AtmosphericEditionLookActive ) {
+        ApplyAtmosphericEditionLook( RendererState.RendererSettings );
+    }
+
     ReloadTimeOfDayTints();
 
     // first load the global defaults, then the world specific ones
     LoadRendererWorldSettings( RendererState.RendererSettings, MENU_SETTINGS_FILE );
+    if ( RendererState.RendererSettings.AtmosphericEdition ) {
+        // The global file must not flatten the per-world fog. A world INI still wins.
+        ApplyAtmosphericEditionLook( RendererState.RendererSettings );
+    }
     LoadRendererWorldSettings( RendererState.RendererSettings );
 
     // Reset wetness
@@ -1781,6 +1790,51 @@ void GothicAPI::OnWorldLoaded() {
     Logging::Inf( "Address space after the world load: {} MiB free, largest free block {} MiB (of {} MiB).",
         AddressSpace::Mib( space.FreeBytes ), AddressSpace::Mib( space.LargestFree ), AddressSpace::Mib( space.TotalBytes ) );
     DriverCache::Log( "after the world load" );
+}
+
+/** Sky and fog per world, taken from Crygreg's "Atmospheric Edition" V0.2.1 */
+void GothicAPI::ApplyAtmosphericEditionLook( GothicRendererSettings& s ) {
+    struct Look {
+        const char* world;
+        ESkyTexture sky;
+        float density, falloff, height;
+        int r, g, b;
+    };
+    static constexpr Look looks[] = {
+        { "WORLD",            ST_G1World,        0.00002f, 0.00018f, 4000, 247, 180, 157 },
+        { "COLONY",           ST_G1World,        0.00002f, 0.00018f, 4000, 247, 180, 157 },
+        { "MINENTAL",         ST_G1World,        0.00002f, 0.00018f, 4000, 247, 180, 157 },
+        { "OLDWORLD",         ST_OldWorld,       0.00005f, 0.00018f, 4000, 100, 100, 107 },
+        { "DRAGONISLAND",     ST_DragonIsland,   0.00005f, 0.00018f, 4000, 100, 100, 107 },
+        { "ADDONWORLD",       ST_AddonWorld,     0.00003f, 0.00045f,  700, 255, 255, 255 },
+        { "WORLD_INTRO",      ST_SequelWorld,    0.00004f, 0.00057f,  400, 247, 180, 157 },
+        { "TYMORIS_CHAPTER1", ST_RebootNewWorld, 0.00004f, 0.00057f,  400, 247, 180, 157 },
+        { "TYOMRIS_CHAPTER2", ST_RebootNewWorld, 0.00004f, 0.00057f,  400, 247, 180, 157 },
+        { "TYOMRIS_CHAPTER3", ST_RebootNewWorld, 0.00004f, 0.00057f,  400, 247, 180, 157 },
+        { "TYOMRIS_CHAPTER4", ST_RebootNewWorld, 0.00004f, 0.00057f,  400, 247, 180, 157 },
+        { "TYOMRIS_CHAPTER5", ST_RebootNewWorld, 0.00004f, 0.00057f,  400, 247, 180, 157 },
+        { "ESKALON",          ST_SequelWorld,    0.00003f, 0.00045f,  750, 255, 180, 157 },
+        { "ARCHOLOS",         ST_SequelWorld,    0.00003f, 0.00045f,  750, 255, 180, 157 },
+        { "NORDMAR",          ST_Northmar,       0.00007f, 0.00057f, 5000, 200, 200, 207 },
+        { "HOK",              ST_NewWorld,       0.00004f, 0.00057f,  450, 157, 180, 247 },
+        { "KHORINIS",         ST_NewWorld,       0.00004f, 0.00057f,  450, 157, 180, 247 },
+    };
+    // NEWWORLD and every unknown world
+    static constexpr Look fallback = { "", ST_AnniversaryNewWorldALT, 0.00004f, 0.00057f, 400, 247, 180, 157 };
+
+    const Look* look = &fallback;
+    for ( const Look& l : looks ) {
+        if ( LoadedWorldInfo->WorldName == l.world ) {
+            look = &l;
+            break;
+        }
+    }
+
+    GetSky()->SetSkyTexture( look->sky );
+    s.FogGlobalDensity = look->density;
+    s.FogHeightFalloff = look->falloff;
+    s.FogHeight = look->height;
+    s.FogColorMod = float3::FromColor( look->r, look->g, look->b );
 }
 
 void GothicAPI::BakeStaticLightFarField() {
@@ -1914,12 +1968,19 @@ void GothicAPI::SaveRendererWorldSettings( const GothicRendererSettings& s )
 void GothicAPI::SaveRendererWorldSettings( const GothicRendererSettings& s, const char* iniFile ) {
     const std::string ini = iniFile;
 
-    WritePrivateProfileStringA( "Fog", "Height", to_string_locale_independent( s.FogHeight ).c_str(), ini.c_str() );
-    WritePrivateProfileStringA( "Fog", "HeightFalloff", to_string_locale_independent( s.FogHeightFalloff ).c_str(), ini.c_str() );
-    WritePrivateProfileStringA( "Fog", "GlobalDensity", to_string_locale_independent( s.FogGlobalDensity ).c_str(), ini.c_str() );
+    // With the Atmospheric Edition look the fog belongs to the world: keep it out of the global file,
+    // or it would stick to every world after the look is switched off.
+    const bool saveFog = !( m_AtmosphericEditionLookActive && ini == MENU_SETTINGS_FILE );
+    if ( saveFog ) {
+        WritePrivateProfileStringA( "Fog", "Height", to_string_locale_independent( s.FogHeight ).c_str(), ini.c_str() );
+        WritePrivateProfileStringA( "Fog", "HeightFalloff", to_string_locale_independent( s.FogHeightFalloff ).c_str(), ini.c_str() );
+        WritePrivateProfileStringA( "Fog", "GlobalDensity", to_string_locale_independent( s.FogGlobalDensity ).c_str(), ini.c_str() );
+    }
 
     WritePrivateProfileRGB("Atmoshpere", "SunLightColor", s.SunLightColor, ini);
-    WritePrivateProfileRGB("Atmoshpere", "FogColorMod", s.FogColorMod, ini);
+    if ( saveFog ) {
+        WritePrivateProfileRGB("Atmoshpere", "FogColorMod", s.FogColorMod, ini);
+    }
 
     WritePrivateProfileStringA( "General", "GraphicsPreset", to_string_locale_independent( (int)s.GraphicsPreset ).c_str(), ini.c_str() );
     WritePrivateProfileStringA( "General", "VisualFXDrawRadius", to_string_locale_independent( s.VisualFXDrawRadius ).c_str(), ini.c_str() );
@@ -6973,6 +7034,7 @@ XRESULT GothicAPI::SaveMenuSettings( const std::string& file ) {
 
     WritePrivateProfileStringA( "General", "ChangeToMode", to_string_locale_independent( s.ChangeWindowPreset ).c_str(), ini.c_str() );
     WritePrivateProfileStringA( "General", "AtmosphericScattering", to_string_locale_independent( s.AtmosphericScattering ? TRUE : FALSE ).c_str(), ini.c_str() );
+    WritePrivateProfileStringA( "General", "AtmosphericEdition", to_string_locale_independent( s.AtmosphericEdition ? TRUE : FALSE ).c_str(), ini.c_str() );
     WritePrivateProfileStringA( "General", "EnableFog", to_string_locale_independent( s.DrawFog ? TRUE : FALSE ).c_str(), ini.c_str() );
     WritePrivateProfileStringA( "General", "FogRange", float_to_string( s.FogRange , 2).c_str(), ini.c_str() );
     WritePrivateProfileStringA( "General", "EnableLowClouds", to_string_locale_independent( s.EnableLowClouds ? TRUE : FALSE ).c_str(), ini.c_str() );
@@ -7316,6 +7378,7 @@ XRESULT GothicAPI::LoadMenuSettings( const std::string& file ) {
         s.TimeOfDayColor = std::clamp( GetPrivateProfileFloatA( "General", "TimeOfDayColor", ds.TimeOfDayColor, ini.c_str() ), 0.0f, 2.0f );
         s.SkyCoupling = std::clamp( GetPrivateProfileFloatA( "General", "SkyCoupling", ds.SkyCoupling, ini.c_str() ), 0.0f, 1.0f );
         s.AtmosphericScattering = GetPrivateProfileBoolA( "General", "AtmosphericScattering", ds.AtmosphericScattering, ini );
+        s.AtmosphericEdition = GetPrivateProfileBoolA( "General", "AtmosphericEdition", ds.AtmosphericEdition, ini );
         s.EnableHDR = GetPrivateProfileBoolA( "General", "EnableHDR", ds.EnableHDR, ini );
         s.HDRToneMap = GothicRendererSettings::E_HDRToneMap( GetPrivateProfileIntA( "General", "HDRToneMap", ds.HDRToneMap, ini.c_str() ) );
         s.EnableBloom = GetPrivateProfileBoolA( "General", "EnableBloom", ds.EnableBloom, ini );

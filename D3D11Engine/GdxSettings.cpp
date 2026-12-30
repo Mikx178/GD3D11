@@ -190,6 +190,7 @@ void Registry::RegisterAll( Registry& r ) {
     GDX_BOOL( FastShadows );
     GDX_BOOL( ReplaceSunDirection );
     GDX_BOOL( AtmosphericScattering );
+    GDX_BOOL( AtmosphericEdition );
     GDX_BOOL( ShowSkeletalVertexNormals );
     GDX_BOOL( EnableDynamicLighting );
     GDX_BOOL( WireframeWorld );
