@@ -338,6 +338,11 @@ void D3D11PfxRenderer::BuildHeightfogCB( HeightfogConstantBuffer& cb ) {
     cb.HF_FogColorMod = FogColorMod;
     cb.HF_GlobalDensity = Toolbox::lerp( cb.HF_GlobalDensity, settings.RainFogDensity,
         std::max( rain, Engine::GAPI->GetSky()->GetWeatherFogDensityWeight() ) * fogDensityFactorRain );
+
+    // Negative falloff selects the world anchored fog in Heightfog.h
+    if ( settings.StableFog ) {
+        cb.HF_HeightFalloff = -std::max( cb.HF_HeightFalloff, 0.0000001f );
+    }
 }
 
 XRESULT D3D11PfxRenderer::RenderPostFXComposition(

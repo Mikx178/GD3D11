@@ -991,6 +991,9 @@ void RenderWorldTab( GothicRendererSettings& settings ) {
 
     ImGui::SeparatorText( "Look" );
 
+    CheckRow( "Stable fog", &settings.StableFog,
+        "Height fog stays with the world instead of moving up and down with the camera (Direct3D 11)." );
+
     CheckRow( "Atmospheric Edition", &settings.AtmosphericEdition,
         "Sky and fog for each world as in Crygreg's Atmospheric Edition. Takes effect on the next world load (load a save)." );
 

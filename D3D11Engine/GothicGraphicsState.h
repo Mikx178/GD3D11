@@ -878,6 +878,7 @@ struct GothicRendererSettings {
         ReplaceSunDirection = false;
         AtmosphericScattering = true; // Use original sky
         AtmosphericEdition = false;
+        StableFog = false;
         ShowSkeletalVertexNormals = false;
         EnableDynamicLighting = true;
 
@@ -1417,6 +1418,7 @@ struct GothicRendererSettings {
     bool FastShadows;
     bool ReplaceSunDirection;
     bool AtmosphericScattering;
+    bool StableFog; // height fog anchored to the world instead of the camera (D3D11)
     bool AtmosphericEdition; // per-world sky and fog of Crygreg's "Atmospheric Edition", applied on world load
     bool ShowSkeletalVertexNormals;
     bool EnableDynamicLighting;
