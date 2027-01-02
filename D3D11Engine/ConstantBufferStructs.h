@@ -629,8 +629,9 @@ struct AtmosphereConstantBuffer {
     float AC_RainFXWeight;
 
     float4 AC_Weather;   // x = overcast, yzw = cloud tint rgb
+    float4 AC_GroundHaze; // rgb = hue of the distance haze on geometry, a = 1 to use it (D3D11 only)
 };
-static_assert( sizeof( AtmosphereConstantBuffer ) == 128 );
+static_assert( sizeof( AtmosphereConstantBuffer ) == 144 );
 
 struct CASConstantBuffer {
     FfxUInt32x4 const0;  // CasSetup output

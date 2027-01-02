@@ -145,7 +145,15 @@ XRESULT GSky::LoadSkyResources() {
 
 /** Sets the current sky texture */
 void GSky::SetSkyTexture( ESkyTexture texture ) {
+    m_SkyTexture = texture;
     XLE( Engine::GraphicsEngine->CreateTexture( CloudTexture ) );
+
+    // The Atmospheric Edition textures are separate files, fall back if the user didn't copy them
+    auto initOr = [this]( const char* file, const char* fallback ) {
+        XLE( CloudTexture->Init( Toolbox::FileExists( file ) ? file : fallback ) );
+    };
+    constexpr const char* DAY = "system\\GD3D11\\Textures\\SkyDay.dds";
+    constexpr const char* DAY_G1 = "system\\GD3D11\\Textures\\SkyDay_G1.dds";
 
     // Load the specific new texture
     switch ( texture ) {
@@ -158,6 +166,56 @@ void GSky::SetSkyTexture( ESkyTexture texture ) {
         XLE( CloudTexture->Init( "system\\GD3D11\\Textures\\SkyDay_G1.dds" ) );
         Atmosphere.WaveLengths = float3( 0.54f, 0.56f, 0.60f );
         break;
+
+    // Atmospheric Edition by Crygreg
+    case ESkyTexture::ST_AddonWorld:
+        XLE( CloudTexture->Init( DAY ) );
+        Atmosphere.WaveLengths = float3( 0.57f, 0.57f, 0.50f );
+        break;
+
+    case ESkyTexture::ST_RebootNewWorld:
+        XLE( CloudTexture->Init( DAY_G1 ) );
+        Atmosphere.WaveLengths = float3( 0.54f, 0.56f, 0.60f );
+        break;
+
+    case ESkyTexture::ST_G1World:
+        initOr( "system\\GD3D11\\Textures\\SkyDay_NG1.dds", DAY_G1 );
+        Atmosphere.WaveLengths = float3( 0.54f, 0.56f, 0.60f );
+        break;
+
+    case ESkyTexture::ST_AnniversaryNewWorldALT:
+        initOr( "system\\GD3D11\\Textures\\SkyDay_ANV.dds", DAY );
+        Atmosphere.WaveLengths = float3( 0.54f, 0.56f, 0.60f );
+        break;
+
+    case ESkyTexture::ST_SequelWorld:
+        initOr( "system\\GD3D11\\Textures\\SkyDay_SEQ.dds", DAY );
+        Atmosphere.WaveLengths = float3( 0.54f, 0.56f, 0.60f );
+        break;
+
+    case ESkyTexture::ST_DragonIsland:
+        initOr( "system\\GD3D11\\Textures\\SkyDay_OW.dds", DAY_G1 );
+        Atmosphere.WaveLengths = float3( 0.63f, 0.57f, 0.57f );
+        break;
+
+    case ESkyTexture::ST_Northmar:
+        initOr( "system\\GD3D11\\Textures\\SkyDay_OW.dds", DAY_G1 );
+        Atmosphere.WaveLengths = float3( 0.70f, 0.63f, 0.57f );
+        break;
+    }
+
+    // In this look the OldWorld has a texture and tint of its own
+    if ( texture == ESkyTexture::ST_OldWorld && Engine::GAPI->GetRendererState().RendererSettings.AtmosphericEdition ) {
+        initOr( "system\\GD3D11\\Textures\\SkyDay_OW.dds", DAY_G1 );
+        Atmosphere.WaveLengths = float3( 0.57f, 0.57f, 0.57f );
+    }
+}
+
+void GSky::RestoreWorldSkyTexture( bool isOldWorld ) {
+    if ( Engine::GAPI->GetRendererState().RendererSettings.AtmosphericEdition ) {
+        SetSkyTexture( m_SkyTexture );
+    } else {
+        SetSkyTexture( isOldWorld ? ESkyTexture::ST_OldWorld : ESkyTexture::ST_NewWorld );
     }
 }
 
@@ -168,7 +226,7 @@ void GSky::SetCustomCloudAndNightTexture( int idx, bool isNightTexture, bool isO
             XLE( Engine::GraphicsEngine->CreateTexture( NightTexture ) );
             XLE( NightTexture->Init( "system\\GD3D11\\Textures\\starsh.dds" ) );
         } else {
-            SetSkyTexture( isOldWorld ? ESkyTexture::ST_OldWorld : ESkyTexture::ST_NewWorld );
+            RestoreWorldSkyTexture( isOldWorld );
         }
     } else {
         std::string textureFile; 
@@ -207,7 +265,7 @@ void GSky::SetCustomSkyTexture_ZenGin( bool isNightTexture, zCTexture* texture, 
             XLE( NightTexture->Init( "system\\GD3D11\\Textures\\starsh.dds" ) );
             HoldZenTexture( NightTexture_Zen, nullptr );
         } else {
-            SetSkyTexture( isOldWorld ? ESkyTexture::ST_OldWorld : ESkyTexture::ST_NewWorld );
+            RestoreWorldSkyTexture( isOldWorld );
             HoldZenTexture( CloudTexture_Zen, nullptr );
         }
     } else {
@@ -307,6 +365,10 @@ XRESULT GSky::RenderSky() {
         AtmosphereCB.AC_KrESun = AtmosphereCB.AC_KmESun = 0.0f;
     }
     AtmosphereCB.AC_Weather = float4( overcast, GetWeatherTint().x, GetWeatherTint().y, GetWeatherTint().z );
+
+    const auto& look = Engine::GAPI->GetRendererState().RendererSettings;
+    AtmosphereCB.AC_GroundHaze = float4( look.FogColorMod.x, look.FogColorMod.y, look.FogColorMod.z,
+        look.AtmosphericEdition && !look.DrawFog ? 1.0f : 0.0f );
 
     AtmosphereCB.AC_Scale = 1.0f / (AtmosphereCB.AC_OuterRadius - AtmosphereCB.AC_InnerRadius);
     AtmosphereCB.AC_RayleighScaleDepth = Atmosphere.RayleightScaleDepth;

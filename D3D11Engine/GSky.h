@@ -21,7 +21,15 @@ struct AtmosphereSettings {
 
 enum ESkyTexture {
     ST_NewWorld,
-    ST_OldWorld
+    ST_OldWorld,
+    // Atmospheric Edition look only
+    ST_AddonWorld,
+    ST_RebootNewWorld,
+    ST_G1World,
+    ST_AnniversaryNewWorldALT,
+    ST_SequelWorld,
+    ST_DragonIsland,
+    ST_Northmar
 };
 
 /** Screen-space placement of the moon sprite (planets[1]), as the fixed-function sky would have drawn it.
@@ -129,6 +137,9 @@ public:
 
     /** Sets the current sky texture */
     void SetSkyTexture( ESkyTexture texture );
+
+    /** Restores the sky of the loaded world after a script dropped its custom one */
+    void RestoreWorldSkyTexture( bool isOldWorld );
 
     void SetCustomCloudAndNightTexture( int idx, bool isNightTexture, bool isOldWorld );
     void SetCustomSkyTexture_ZenGin( bool isNightTexture, zCTexture* texture, bool isOldWorld );
@@ -266,6 +277,7 @@ public:
     float WeatherOverride = -1.0f;
 
 protected:
+    ESkyTexture m_SkyTexture = ESkyTexture::ST_NewWorld; // last one set through SetSkyTexture
     /** Loads the sky textures */
     XRESULT LoadSkyResources();
 

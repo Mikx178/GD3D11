@@ -989,6 +989,11 @@ void RenderWorldTab( GothicRendererSettings& settings ) {
         return;
     }
 
+    ImGui::SeparatorText( "Look" );
+
+    CheckRow( "Atmospheric Edition", &settings.AtmosphericEdition,
+        "Sky and fog for each world as in Crygreg's Atmospheric Edition. Takes effect on the next world load (load a save)." );
+
     ImGui::SeparatorText( "Draw Distance" );
 
     SliderIntRow( "World", "##SectionDrawRadius", &settings.SectionDrawRadius, 1, 20, "%d",

@@ -265,7 +265,10 @@ public:
     void DrawAlphaVobRun( std::span<const TransparentItem> items );
     void DrawGhostRun( std::span<const TransparentItem> items );
     void DrawDecalRun( std::span<const TransparentItem> items );
-    void DrawQuadMarkRun( std::span<const TransparentItem> items );
+    void DrawQuadMarkRun( const TransparencyQueue& queue, std::span<const TransparentItem> items );
+
+    /** Blood and spell ground marks. They lie on solid surfaces, so they draw before the particles. */
+    void DrawQuadMarks();
     bool BindClusteredLightingToPixelShader();
     void UnbindClusteredLightingFromPixelShader();
     void DrawPolyStripRun( std::span<const TransparentItem> items );

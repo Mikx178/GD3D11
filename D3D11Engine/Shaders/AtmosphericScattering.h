@@ -34,6 +34,7 @@ cbuffer Atmosphere : register( b1 )
 	float AC_RainFXWeight;
 
 	float4 AC_Weather;	// x = overcast, yzw = cloud tint rgb
+	float4 AC_GroundHaze;	// rgb = hue of the distance haze on geometry, a = 1 to use it
 };
 
 // The scale equation calculated by Vernier's Graphical Analysis
@@ -146,7 +147,14 @@ float3 ApplyAtmosphericScatteringGround(float3 worldPosition, float3 in_color, b
 	float3 c0 = v3FrontColor * (vInvWavelength * AC_KrESun + AC_KmESun);
 	//c0 = lerp(dot(float3(0.333f,0.333f,0.333f), c0), c0, 0.5f);
 	float3 c1 = v3Attenuate;
-	
+
+	// Atmospheric Edition without height fog: the fog's hue instead of the blue haze, at the same brightness
+	if ( AC_GroundHaze.a > 0.0f )
+	{
+		const float3 luma = float3( 0.2126f, 0.7152f, 0.0722f );
+		c0 = AC_GroundHaze.rgb * ( dot( c0, luma ) / max( dot( AC_GroundHaze.rgb, luma ), 0.001f ) );
+	}
+
 	float3 dayColor = c0 + in_color * c1;
 	float3 nightColor = float3(0.20,0.20,0.4) * NIGHT_BRIGHTNESS;
 	nightColor = lerp(nightColor, float3(0.24,0.24,0.24) * NIGHT_BRIGHTNESS * 0.6f, AC_SceneWettness); // Grey fog when raining
